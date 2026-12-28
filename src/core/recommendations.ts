@@ -646,9 +646,10 @@ function clusterSubagentRecs(
 
 // ----- Model usage ---------------------------------------------------------
 
-function modelRecs(sessions: Session[]): Recommendation[] {
+export function modelRecs(sessions: Session[]): Recommendation[] {
   const out: Recommendation[] = [];
   // Count tokens by model tier.
+  let fable = 0; // includes Mythos, the same tier
   let opus = 0;
   let sonnet = 0;
   let haiku = 0;
@@ -657,25 +658,26 @@ function modelRecs(sessions: Session[]): Recommendation[] {
     for (const t of s.turns) {
       const n = t.inputTokens + t.outputTokens + t.cacheWriteTokens + t.cacheReadTokens;
       const m = (t.model || '').toLowerCase();
-      if (m.includes('opus')) opus += n;
+      if (m.includes('fable') || m.includes('mythos')) fable += n;
+      else if (m.includes('opus')) opus += n;
       else if (m.includes('sonnet')) sonnet += n;
       else if (m.includes('haiku')) haiku += n;
       else other += n;
     }
   }
-  const total = opus + sonnet + haiku + other;
+  const total = fable + opus + sonnet + haiku + other;
   if (total === 0) return out;
-  const opusPct = opus / total;
-  if (opusPct > 0.4) {
+  const premiumPct = (fable + opus) / total;
+  if (premiumPct > 0.4) {
     out.push({
       kind: 'model',
       severity: 'medium',
-      title: `Opus accounts for ${Math.round(opusPct * 100)}% of your token usage`,
+      title: `Fable and Opus account for ${Math.round(premiumPct * 100)}% of your token usage`,
       body:
-        `Opus is great for hard reasoning and architecture, but for a lot of routine work — file reads, ` +
-        `simple edits, well-defined refactors — Sonnet handles it at a fraction of the rate-window cost. ` +
+        `Fable and Opus are great for hard reasoning and architecture, but for a lot of routine work (file reads, ` +
+        `simple edits, well defined refactors) Sonnet handles it at a fraction of the rate-window cost. ` +
         `If you're hitting limits, shifting routine sessions to Sonnet is one of the highest-leverage moves.`,
-      evidence: { opusTokens: opus, sonnetTokens: sonnet, haikuTokens: haiku },
+      evidence: { fableTokens: fable, opusTokens: opus, sonnetTokens: sonnet, haikuTokens: haiku },
     });
   }
   return out;

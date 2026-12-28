@@ -47,7 +47,7 @@ src/
 ## Known issues / quick wins
 
 - **Dashboard charts are oversized.** The canvases use `maintainAspectRatio: false` but their parent `.card` sections have no height constraint, so charts expand to fill huge vertical space on wide screens. Fix: wrap each `<canvas>` in a `<div class="chart-wrap">` with a fixed pixel height (e.g. 200–280px), `position: relative`, and let the canvas fill it 100%. Apply consistently in `src/dashboard/public/index.html` + add the class to `styles.css`.
-- **Recommendation thresholds need tuning** for my real data. Defaults: bulky import = 4k tokens, high-read = 3 reads/session, long session = 60 turns, Opus-heavy = >40% of tokens. Adjust in `src/core/recommendations.ts` after a week of real usage.
+- **Recommendation thresholds need tuning** for my real data. Defaults: bulky import = 4k tokens, high-read = 3 reads/session, long session = 60 turns, Fable and Opus heavy = >40% of tokens. Adjust in `src/core/recommendations.ts` after a week of real usage.
 - **Pricing module is unused** but still imported by `jsonl-loader.ts` for the per-turn `cost` field. Either zero it out or eventually rip cost from the data model.
 
 ## Future work parked

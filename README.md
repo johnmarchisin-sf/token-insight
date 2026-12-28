@@ -21,7 +21,7 @@ Two halves of the same problem.
 - **CLAUDE.md bloat** — flags oversized context files, stale `@`-imports, and bulky imported files that load every session
 - **High-frequency file reads** — finds files Claude re-reads many times per session (candidates for `@`-import in CLAUDE.md so they cache properly)
 - **Subagent opportunities** — flags long sessions that should have offloaded exploration to a subagent
-- **Model usage** — flags over-reliance on Opus when Sonnet would handle the work
+- **Model usage** — flags over-reliance on Fable and Opus when Sonnet would handle the work
 - **Skill drafter** — turns a recurring cluster into a starter SKILL.md plus a polish prompt you paste into Claude Code to finish it
 
 ## Install
