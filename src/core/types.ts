@@ -10,6 +10,7 @@ export interface TokenUsage {
 export interface RawJsonlEntry {
   type?: string;
   message?: {
+    id?: string;
     role?: string;
     content?: unknown;
     model?: string;

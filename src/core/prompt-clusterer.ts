@@ -125,7 +125,7 @@ function collectPrompts(sessions: Session[], o: Required<ClusterOptions>): Promp
     // cost back to the user prompt that triggered it.
     for (let i = 0; i < s.turns.length; i++) {
       const t = s.turns[i];
-      if (t.role !== 'user') continue;
+      if (t.role !== 'user' || t.isSidechain) continue;
       if (!t.promptText) continue;
       if (isSystemInjectedPrompt(t.promptText)) continue;
       const normalized = normalize(t.promptText);

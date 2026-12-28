@@ -40,7 +40,9 @@ export async function loadAllSessions(opts: LoadOptions = {}): Promise<Session[]
     throw err;
   }
 
-  const sessions: Session[] = [];
+  // Keyed by file name: a project folder that was moved or copied leaves the same
+  // session in two places. Keep the longer copy.
+  const sessions = new Map<string, Session>();
   for (const dirName of projectDirs) {
     const dirPath = path.join(root, dirName);
     let stat;
@@ -66,46 +68,77 @@ export async function loadAllSessions(opts: LoadOptions = {}): Promise<Session[]
         if (!session) continue;
         if (opts.since && session.endedAt < opts.since) continue;
         if (opts.until && session.startedAt > opts.until) continue;
-        sessions.push(session);
+        const existing = sessions.get(f);
+        if (!existing || session.turns.length > existing.turns.length) sessions.set(f, session);
       } catch (err) {
         // Skip unparseable files but log to stderr.
         process.stderr.write(`[token-insight] skipping ${filePath}: ${(err as Error).message}\n`);
       }
     }
   }
-  return sessions;
+  return [...sessions.values()];
+}
+
+// Claude Code stores subagent transcripts in <session id>/subagents/, sometimes nested.
+async function subagentFiles(sessionFile: string): Promise<string[]> {
+  const found: string[] = [];
+  const walk = async (dir: string): Promise<void> => {
+    let entries;
+    try {
+      entries = await fs.readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) await walk(p);
+      else if (e.name.endsWith('.jsonl')) found.push(p);
+    }
+  };
+  await walk(path.join(sessionFile.replace(/\.jsonl$/, ''), 'subagents'));
+  return found.sort();
 }
 
 async function parseSessionFile(filePath: string, decodedWorkspacePath: string): Promise<Session | null> {
   const turns: SessionTurn[] = [];
   let sessionId = path.basename(filePath, '.jsonl');
   let actualCwd: string | undefined;
+  const turnByMessageId = new Map<string, SessionTurn>();
 
-  const rl = readline.createInterface({
-    input: createReadStream(filePath, { encoding: 'utf8' }),
-    crlfDelay: Infinity,
-  });
-  for await (const line of rl) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    let entry: RawJsonlEntry;
-    try {
-      entry = JSON.parse(trimmed);
-    } catch {
-      continue;
+  // Claude Code logs one line per content block, and each line repeats the whole
+  // reply's usage. Fold them into one turn so usage counts once.
+  const addTurn = (entry: RawJsonlEntry): void => {
+    const turn = entryToTurn(entry);
+    if (!turn) return;
+    const id = turn.role === 'assistant' ? entry.message?.id : undefined;
+    const existing = id ? turnByMessageId.get(id) : undefined;
+    if (existing) {
+      if (turn.toolCalls) existing.toolCalls = [...(existing.toolCalls ?? []), ...turn.toolCalls];
+      return;
     }
+    if (id) turnByMessageId.set(id, turn);
+    turns.push(turn);
+  };
+
+  for await (const entry of readEntries(filePath)) {
     if (entry.sessionId && typeof entry.sessionId === 'string') sessionId = entry.sessionId;
     if (entry.cwd && typeof entry.cwd === 'string') actualCwd = entry.cwd;
 
-    const turn = entryToTurn(entry);
-    if (turn) turns.push(turn);
+    addTurn(entry);
   }
 
   if (turns.length === 0) return null;
 
   const workspacePath = actualCwd || decodedWorkspacePath;
   const startedAt = turns[0].ts;
-  const endedAt = turns[turns.length - 1].ts;
+  let endedAt = turns[turns.length - 1].ts;
+
+  // Subagent turns go after the main ones, so features that depend on order still
+  // see the main conversation intact.
+  for (const file of await subagentFiles(filePath)) {
+    for await (const entry of readEntries(file)) addTurn({ ...entry, isSidechain: true });
+  }
+  for (const t of turns) if (t.isSidechain && t.ts > endedAt) endedAt = t.ts;
 
   const totals = {
     inputTokens: 0,
@@ -124,7 +157,7 @@ async function parseSessionFile(filePath: string, decodedWorkspacePath: string):
     totals.cacheWriteTokens += t.cacheWriteTokens;
     totals.cacheReadTokens += t.cacheReadTokens;
     totals.cost += t.cost;
-    if (t.role === 'user') totals.userTurnCount += 1;
+    if (t.role === 'user' && !t.isSidechain) totals.userTurnCount += 1;
   }
   totals.totalTokens =
     totals.inputTokens + totals.outputTokens + totals.cacheWriteTokens + totals.cacheReadTokens;
@@ -140,6 +173,24 @@ async function parseSessionFile(filePath: string, decodedWorkspacePath: string):
     turns,
     totals,
   };
+}
+
+async function* readEntries(filePath: string): AsyncGenerator<RawJsonlEntry> {
+  const rl = readline.createInterface({
+    input: createReadStream(filePath, { encoding: 'utf8' }),
+    crlfDelay: Infinity,
+  });
+  for await (const line of rl) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    let entry: RawJsonlEntry;
+    try {
+      entry = JSON.parse(trimmed);
+    } catch {
+      continue;
+    }
+    yield entry;
+  }
 }
 
 function entryToTurn(entry: RawJsonlEntry): SessionTurn | null {

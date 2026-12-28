@@ -62,3 +62,5 @@ src/
 - Always run `npm run typecheck` after touching anything in `src/core/` since types ripple through commands and dashboard server
 - The dashboard cache is 10s, so changes to recommendation logic won't show up immediately on refresh — restart the server (`Ctrl+C` and `ti` again) to be safe
 - The `~/.claude/projects/` JSONL format isn't strictly versioned by Claude Code, so the parser is intentionally forgiving — preserve that when extending
+- Claude Code logs one line per content block, and every line repeats the full usage for that reply. The loader folds lines by `message.id`, so never sum usage from raw lines
+- Subagent transcripts live in `<session id>/subagents/`, sometimes nested. The loader adds them to the parent session as sidechain turns, after the main ones

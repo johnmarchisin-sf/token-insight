@@ -52,8 +52,9 @@ export function detectWaste(sessions: Session[], opts: WasteOptions = {}): Waste
     }
     // Long idle gaps (>30 min) inside a session — probably should have been split.
     let maxGapMs = 0;
-    for (let i = 1; i < s.turns.length; i++) {
-      const gap = s.turns[i].ts.getTime() - s.turns[i - 1].ts.getTime();
+    const mainTurns = s.turns.filter((t) => !t.isSidechain);
+    for (let i = 1; i < mainTurns.length; i++) {
+      const gap = mainTurns[i].ts.getTime() - mainTurns[i - 1].ts.getTime();
       if (gap > maxGapMs) maxGapMs = gap;
     }
     if (maxGapMs > 30 * 60_000) {

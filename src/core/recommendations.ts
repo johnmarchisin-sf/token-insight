@@ -533,7 +533,7 @@ function computeSessionProfile(s: Session): SessionExplorationProfile {
     if (t.isSidechain) usedSubagent = true;
     if (!t.toolCalls) continue;
     for (const tc of t.toolCalls) {
-      if (tc.name === 'Task') usedSubagent = true;
+      if (tc.name === 'Task' || tc.name === 'Agent') usedSubagent = true;
       if (stopCounting) continue;
       if (READ_TOOLS.has(tc.name)) {
         exploreCount += 1;
